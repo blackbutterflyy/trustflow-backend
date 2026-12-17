@@ -4,6 +4,7 @@ import { REDIS_CLIENT } from '../common/redis/redis.module';
 import { SanitizedLogger } from '../common/logging/sanitized-logger';
 import { config } from '../config/env.config';
 import { normalizeAdminAddress, parseAdminAddresses } from './admin-addresses.util';
+import { NotificationService } from '../notification/notification.service';
 
 const REVOKED_KEY = 'admin:addresses:revoked';
 const GRANTED_KEY = 'admin:addresses:granted';
@@ -30,7 +31,10 @@ export class AdminAddressRegistryService implements OnModuleInit, OnModuleDestro
   private granted = new Set<string>();
   private refreshTimer?: NodeJS.Timeout;
 
-  constructor(@Optional() @Inject(REDIS_CLIENT) private readonly redis: Redis | null = null) {
+  constructor(
+    @Optional() @Inject(REDIS_CLIENT) private readonly redis: Redis | null = null,
+    @Optional() private readonly notificationService?: NotificationService,
+  ) {
     this.envAddresses = parseAdminAddresses(config.ADMIN_ADDRESSES);
   }
 
@@ -74,7 +78,11 @@ export class AdminAddressRegistryService implements OnModuleInit, OnModuleDestro
     if (this.redis) await this.redis.srem(REVOKED_KEY, normalized);
   }
 
-  /** Grants `address` admin access at runtime, without editing `ADMIN_ADDRESSES` or restarting. */
+  /**
+   * Grants `address` admin access at runtime, without editing `ADMIN_ADDRESSES` or restarting.
+   * Also alerts the wallet that it now has admin privileges (#1031) — best-effort, so a failed
+   * notification never stops the grant itself from taking effect.
+   */
   async grant(address: string): Promise<void> {
     const normalized = normalizeAdminAddress(address);
     this.granted.add(normalized);
@@ -82,6 +90,7 @@ export class AdminAddressRegistryService implements OnModuleInit, OnModuleDestro
     if (this.redis) {
       await this.redis.multi().sadd(GRANTED_KEY, normalized).srem(REVOKED_KEY, normalized).exec();
     }
+    await this.notifyGrant(normalized);
   }
 
   /** Removes a runtime grant; has no effect on `address` if it's admin via the env baseline. */
@@ -89,6 +98,17 @@ export class AdminAddressRegistryService implements OnModuleInit, OnModuleDestro
     const normalized = normalizeAdminAddress(address);
     this.granted.delete(normalized);
     if (this.redis) await this.redis.srem(GRANTED_KEY, normalized);
+  }
+
+  private async notifyGrant(address: string): Promise<void> {
+    if (!this.notificationService) return;
+    try {
+      await this.notificationService.notifyAdminRoleGranted(address);
+    } catch (err) {
+      this.logger.warn(
+        `Failed to notify ${address} of its admin role grant: ${err instanceof Error ? err.message : String(err)}`,
+      );
+    }
   }
 
   private async refresh(): Promise<void> {

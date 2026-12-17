@@ -3,6 +3,7 @@ import { AdminAddressRegistryService } from './admin-address-registry.service';
 import { REDIS_CLIENT } from '../common/redis/redis.module';
 import { makeFakeRedisClient, FakeRedisClient } from '../testing/fake-redis-client';
 import { validateEnv, resetEnvConfig } from '../config/env.config';
+import { NotificationService } from '../notification/notification.service';
 
 function setAdminAddresses(value: string | undefined): void {
   if (value === undefined) delete process.env.ADMIN_ADDRESSES;
@@ -56,6 +57,39 @@ describe('AdminAddressRegistryService', () => {
     service = await build();
     expect(service.isAdmin('GRUNTIME')).toBe(false);
     await service.grant('GRUNTIME');
+    expect(service.isAdmin('GRUNTIME')).toBe(true);
+  });
+
+  it('grant() notifies the wallet that it was granted admin access (#1031)', async () => {
+    const notificationService = { notifyAdminRoleGranted: jest.fn().mockResolvedValue(true) };
+    const module: TestingModule = await Test.createTestingModule({
+      providers: [
+        AdminAddressRegistryService,
+        { provide: REDIS_CLIENT, useValue: redis },
+        { provide: NotificationService, useValue: notificationService },
+      ],
+    }).compile();
+    service = module.get(AdminAddressRegistryService);
+
+    await service.grant('GRUNTIME');
+
+    expect(notificationService.notifyAdminRoleGranted).toHaveBeenCalledWith('GRUNTIME');
+  });
+
+  it('grant() still grants access even if the notification fails (#1031)', async () => {
+    const notificationService = {
+      notifyAdminRoleGranted: jest.fn().mockRejectedValue(new Error('email provider down')),
+    };
+    const module: TestingModule = await Test.createTestingModule({
+      providers: [
+        AdminAddressRegistryService,
+        { provide: REDIS_CLIENT, useValue: redis },
+        { provide: NotificationService, useValue: notificationService },
+      ],
+    }).compile();
+    service = module.get(AdminAddressRegistryService);
+
+    await expect(service.grant('GRUNTIME')).resolves.toBeUndefined();
     expect(service.isAdmin('GRUNTIME')).toBe(true);
   });
 

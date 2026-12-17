@@ -12,6 +12,7 @@ import { AdminSearchController } from './admin-search.controller';
 import { AdminService } from './admin.service';
 import { AdminGuard } from './admin.guard';
 import { AdminAddressRegistryService } from './admin-address-registry.service';
+import { NotificationService } from '../notification/notification.service';
 
 /**
  * `@Global()` so `AdminAddressRegistryService` (and `AdminGuard`, which depends on it) are
@@ -31,7 +32,10 @@ import { AdminAddressRegistryService } from './admin-address-registry.service';
     UserProfileModule,
   ],
   controllers: [AdminController, AdminAddressesController, AdminSearchController],
-  providers: [AdminService, AdminGuard, AdminAddressRegistryService],
+  // NotificationService (not NotificationModule — see auth.module.ts for why) is provided
+  // directly so AdminAddressRegistryService can alert a wallet when it's granted admin
+  // access (#1031).
+  providers: [AdminService, AdminGuard, AdminAddressRegistryService, NotificationService],
   exports: [AdminAddressRegistryService],
 })
 export class AdminModule {}
