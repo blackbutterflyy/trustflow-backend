@@ -38,7 +38,13 @@ const SENSITIVE_KEY_PATTERNS: readonly RegExp[] = [
   /api[-_]?key/i,
   /^key$/i,
   /private[-_]?key/i,
-  /sign(ature)?$/i,
+  // `sign`/`signature` as a suffix (e.g. a field literally named `sign`, or `userSign`), plus
+  // `signature` as a bare substring so a key like `signatureBytes` or `rawSignature` is also
+  // caught (#1036) — the original suffix-only anchor let the raw bytes of a signed auth
+  // challenge escape redaction whenever they were logged under a key that merely *starts*
+  // with "signature" rather than ending in it.
+  /sign$/i,
+  /signature/i,
   /authorization/i,
   /^auth$/i,
   /credential/i,
