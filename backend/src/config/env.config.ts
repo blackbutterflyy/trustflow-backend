@@ -390,6 +390,26 @@ const EnvSchema = z
       .describe(
         'Maximum number of run records to retain per migration name, even within the TTL window. Default 50.',
       ),
+    // Admin audit log retention (#1032): the audit_logs table is append-only and otherwise
+    // grows without bound, degrading recent-activity queries over time.
+    AUDIT_LOG_RETENTION_DAYS: z.coerce
+      .number()
+      .int()
+      .positive()
+      .default(180)
+      .describe(
+        'How long an audit log entry stays in the hot `audit_logs` table before being moved ' +
+          'to `audit_logs_archive` by the daily retention sweep. Default 180 days (~6 months).',
+      ),
+    AUDIT_LOG_ARCHIVE_BATCH_SIZE: z.coerce
+      .number()
+      .int()
+      .positive()
+      .default(500)
+      .describe(
+        'Rows moved from `audit_logs` to `audit_logs_archive` per batch during the retention ' +
+          'sweep, so a large backlog does not hold one long-running transaction.',
+      ),
     NOTIFICATION_TIMEOUT_MS: z.coerce
       .number()
       .int()
